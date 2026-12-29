@@ -442,6 +442,124 @@ html, body {
   color: var(--silver);
 }
 
+.locked-actions {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.abort-btn {
+  color: #e4c4c4;
+  border-bottom: 1px solid var(--danger-line);
+}
+
+.abort-btn:hover {
+  color: #ffffff;
+  border-bottom-color: #e4c4c4;
+}
+
+/* Full-Screen Live Vision & ML Lab */
+.lab-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: #000000;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.lab-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 18px 26px;
+  border-bottom: 1px solid var(--line);
+}
+
+.lab-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 32px;
+  align-items: center;
+  padding: 28px;
+  max-width: 1220px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+@media (max-width: 900px) {
+  .lab-grid {
+    grid-template-columns: 1fr;
+    gap: 24px;
+    padding: 18px;
+  }
+}
+
+.lab-cam-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lab-cam-img {
+  width: 100%;
+  max-width: 640px;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background: #050607;
+  border: 1px solid var(--line-bright);
+  display: block;
+}
+
+.lab-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.lab-verdict {
+  font-size: clamp(46px, 6vw, 66px);
+  margin-bottom: 24px;
+}
+
+.prob-block {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.prob-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--ice);
+}
+
+.prob-rail {
+  width: 100%;
+  height: 10px;
+  border: 1px solid var(--line-bright);
+  background: #000000;
+}
+
+.prob-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--ice);
+  transition: width 0.18s linear;
+}
+
+.lab-sim-row {
+  margin-top: 6px;
+}
+
+.lab-sim-input {
+  width: 100%;
+}
+
 /* Slide-Over Config Drawer */
 .drawer-backdrop {
   position: fixed;

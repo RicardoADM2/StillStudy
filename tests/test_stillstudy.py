@@ -338,3 +338,110 @@ def test_ml_feedback_retraining(tmp_env):
     assert stats["training_samples"] > 100
     p = judge.predict_text_probability("brave.exe nicheforum.example.org memes gossip thread")
     assert p < 0.45
+
+
+def test_domain_boundary_matching_prevents_x_com_false_positives(tmp_env):
+    db, judge, _ = tmp_env
+    cfg = db.load_config()
+
+    # latex.com / overleaf-latex.org must NOT be blocked by "x.com"
+    v_latex = judge.evaluate(
+        config=cfg,
+        app_name="brave.exe",
+        window_title="LaTeX math reference",
+        browser=BrowserTelemetry(url="https://latex.com/docs/equations", title="LaTeX Equations", domain="latex.com"),
+        idle_seconds=2.0,
+        screen=ScreenSample(available=True, screen_delta=1.0),
+        webcam=None,
+        tracking_mode="screen_only",
+        allow_vision=False,
+    )
+    assert "x.com" not in v_latex.reason
+
+    # Real x.com / mobile.x.com MUST still be blocked
+    v_x = judge.evaluate(
+        config=cfg,
+        app_name="brave.exe",
+        window_title="Home / X",
+        browser=BrowserTelemetry(url="https://mobile.x.com/home", title="Home / X", domain="mobile.x.com"),
+        idle_seconds=2.0,
+        screen=ScreenSample(available=True, screen_delta=1.0),
+        webcam=None,
+        tracking_mode="screen_only",
+        allow_vision=False,
+    )
+    assert v_x.is_studying is False
+    assert "x.com" in v_x.reason
+
+    # netflix.com must match netflix.com, NOT x.com
+    v_nf = judge.evaluate(
+        config=cfg,
+        app_name="brave.exe",
+        window_title="Netflix",
+        browser=BrowserTelemetry(url="https://netflix.com/watch/1", title="Watch", domain="netflix.com"),
+        idle_seconds=2.0,
+        screen=ScreenSample(available=True, screen_delta=1.0),
+        webcam=None,
+        tracking_mode="screen_only",
+        allow_vision=False,
+    )
+    assert v_nf.is_studying is False
+    assert v_nf.distraction_source == "netflix.com"
+    assert v_nf.reason == "blocked distraction (netflix.com)"
+
+
+def test_abort_dry_run_and_lab_snapshot(tmp_path: Path):
+    app = create_app(
+        db_path=tmp_path / "lab.db",
+        model_path=tmp_path / "lab_model.joblib",
+        start_background_loop=False,
+    )
+    client = TestClient(app)
+
+    # 1. Dry-run contract CAN be aborted cleanly via /api/contract/abort-dry-run
+    lk_dry = client.post(
+        "/api/contract/lock",
+        json={"subject": "Test Dry", "target_hours": 1.0, "window_hours": 2.0, "dry_run_only": True},
+    )
+    assert lk_dry.status_code == 200
+    assert client.post("/api/contract/abort-dry-run").status_code == 200
+    assert client.get("/api/state").json()["locked"] is False
+
+    # 2. Real contract CANNOT be aborted (403 ZERO_BYPASS_NO_CANCEL)
+    cfg = client.get("/api/state").json()["config"]
+    cfg["recipients"] = [{"id": "r1", "name": "Group", "target": "12036301@g.us", "kind": "group", "enabled": True}]
+    assert client.put("/api/config", json=cfg).status_code == 200
+    lk_real = client.post(
+        "/api/contract/lock",
+        json={"subject": "Real Exam", "target_hours": 1.0, "window_hours": 2.0, "dry_run_only": False},
+    )
+    assert lk_real.status_code == 200
+    assert client.post("/api/contract/abort-dry-run").status_code == 403
+    assert client.get("/api/state").json()["locked"] is True
+
+    # 3. Lab snapshot endpoint returns continuous probabilities
+    with patch.object(
+        app.state.engine.webcam_sensor,
+        "capture_lab_frame",
+        return_value=WebcamSample(
+            available=True,
+            face_detected=True,
+            face_count=1,
+            eye_count=2,
+            desk_motion=6.0,
+            brightness=90.0,
+            present_prob=0.91,
+            desk_prob=0.87,
+            annotated_jpeg=b"fakejpg",
+        ),
+    ):
+        snap = client.get("/api/lab/snapshot?simulate_text=MIT+8.02+Maxwell+lecture")
+        assert snap.status_code == 200
+        body = snap.json()
+        assert body["face_count"] == 1
+        assert body["eye_count"] == 2
+        ev = body["eval"]
+        assert 0.0 <= ev["combined_probability"] <= 1.0
+        assert ev["vision_desk_prob"] == 0.87
+        assert ev["is_studying"] is True
+        assert client.post("/api/lab/release").status_code == 200

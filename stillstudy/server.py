@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import base64
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -21,7 +22,7 @@ from .models import (
     LockContractRequest,
     PredictRequest,
 )
-from .sensors import ScreenSample
+from .sensors import ScreenSample, get_foreground_window, get_idle_seconds
 
 
 def _merge_masked_secrets(incoming: AppConfig, existing: AppConfig) -> AppConfig:
@@ -107,7 +108,7 @@ def create_app(
         cfg = db.load_config()
         active = db.get_active_contract()
         history = db.list_contracts(limit=10)
-        latest_completed = next((c for c in history if c.status != "ACTIVE"), None)
+        latest_completed = next((c for c in history if c.status in ("PASSED", "FAILED")), None)
 
         active_payload = None
         if active is not None:
@@ -162,6 +163,93 @@ def create_app(
                 "message": "Contracts cannot be cancelled, paused, or edited once locked.",
             },
         )
+
+    @app.post("/api/contract/abort-dry-run")
+    def abort_dry_run() -> dict[str, Any]:
+        try:
+            aborted = db.abort_dry_run_contract()
+            return {"ok": True, "contract": aborted.model_dump()}
+        except ContractLockedError as exc:
+            raise HTTPException(
+                status_code=403,
+                detail={"code": "ZERO_BYPASS_NO_CANCEL", "message": str(exc)},
+            )
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=404,
+                detail={"code": "NO_ACTIVE_CONTRACT", "message": str(exc)},
+            )
+
+    @app.get("/api/lab/snapshot")
+    def lab_snapshot(simulate_text: str = Query(default="")) -> dict[str, Any]:
+        cfg = db.load_config()
+        wc = engine.webcam_sensor.capture_lab_frame(include_raw_jpeg=False)
+        sim = simulate_text.strip()
+        if sim:
+            app_name = ""
+            window_title = sim
+            browser = BrowserTelemetry(
+                url=sim if "://" in sim or "." in sim else "",
+                title=sim,
+                domain=sim.split("/")[0].replace("https://", "").replace("http://", "").replace("www.", "") if "." in sim else "",
+            )
+            idle_seconds = 0.0
+        else:
+            app_name, window_title = get_foreground_window()
+            browser = engine.get_fresh_browser_telemetry()
+            idle_seconds = get_idle_seconds()
+
+        screen_sample = engine.screen_sensor.capture(include_jpeg=False)
+        verdict = judge.evaluate(
+            config=cfg,
+            app_name=app_name,
+            window_title=window_title,
+            browser=browser,
+            idle_seconds=idle_seconds,
+            screen=screen_sample,
+            webcam=wc,
+            tracking_mode="screen_and_webcam",
+            allow_vision=False,
+        )
+        frame_b64 = base64.b64encode(wc.annotated_jpeg).decode("ascii") if wc.annotated_jpeg else ""
+        return {
+            "ok": True,
+            "annotated_frame_b64": frame_b64,
+            "webcam_available": wc.available,
+            "webcam_error": wc.error,
+            "face_count": wc.face_count,
+            "eye_count": wc.eye_count,
+            "extension_connected": engine.is_extension_connected(),
+            "vision_configured": bool(cfg.vision.enabled and cfg.vision.provider != "none" and cfg.vision.api_key.strip()),
+            "eval": verdict.model_dump(),
+        }
+
+    @app.post("/api/lab/release")
+    def lab_release() -> dict[str, Any]:
+        engine.webcam_sensor.release_lab()
+        return {"ok": True}
+
+    @app.post("/api/lab/vision-llm-check")
+    def lab_vision_llm_check() -> dict[str, Any]:
+        cfg = db.load_config()
+        if not (cfg.vision.enabled and cfg.vision.provider != "none" and cfg.vision.api_key.strip()):
+            raise HTTPException(
+                status_code=400,
+                detail={"code": "VISION_NOT_CONFIGURED", "message": "Set a Gemini or OpenAI API key in CONFIG → MODEL first."},
+            )
+        wc = engine.webcam_sensor.capture_lab_frame(include_raw_jpeg=True)
+        sc = engine.screen_sensor.capture(include_jpeg=True)
+        res = judge._call_vision_llm(cfg.vision, sc.jpeg_bytes, wc.jpeg_bytes, "screen_and_webcam")
+        return {
+            "ok": True,
+            "called": res.called,
+            "label": res.label,
+            "studying": res.studying,
+            "desk_studying": res.desk_studying,
+            "on_phone": res.on_phone,
+            "confidence": res.confidence,
+            "reason": res.reason,
+        }
 
     @app.post("/api/browser-telemetry")
     def browser_telemetry(payload: BrowserTelemetry) -> dict[str, Any]:

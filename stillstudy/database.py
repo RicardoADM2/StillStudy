@@ -224,6 +224,26 @@ class Database:
                 return None
             return ContractRecord.model_validate(json.loads(row["json_blob"]))
 
+    def abort_dry_run_contract(self) -> ContractRecord:
+        """Cancel an ACTIVE contract ONLY if it was armed as dry_run_only=True."""
+        with self._lock:
+            active = self.get_active_contract()
+            if active is None:
+                raise ValueError("No active contract to abort.")
+            if not active.dry_run_only:
+                raise ContractLockedError(
+                    "Real contracts cannot be cancelled or aborted. Zero bypass."
+                )
+            active.status = "CANCELLED"
+            active.completed_at_utc = utc_now_iso()
+            blob = json.dumps(active.model_dump(), ensure_ascii=False)
+            self._conn.execute(
+                "UPDATE contracts SET status = ?, json_blob = ? WHERE id = ?",
+                (active.status, blob, active.id),
+            )
+            self._conn.commit()
+            return active
+
     # --- Audit log ---
 
     def append_audit(self, contract_id: str | None, sample: EvaluationSample) -> None:

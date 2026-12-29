@@ -7,6 +7,9 @@ const state = {
   holdTimer: null,
   holdStart: 0,
   dobIso: "2005-01-01",
+  labOpen: false,
+  labLoopActive: false,
+  labTimer: null,
 };
 
 const HOLD_MS = 3500;
@@ -56,6 +59,75 @@ function closeDrawer() {
   $("config-drawer").classList.add("hidden");
   $("drawer-backdrop").classList.add("hidden");
   $("config-drawer").setAttribute("aria-hidden", "true");
+}
+
+function setProbBar(fillId, valId, prob) {
+  const pct = Math.round(Math.max(0, Math.min(1, Number(prob || 0))) * 100);
+  $(fillId).style.width = `${pct}%`;
+  $(valId).textContent = `${pct}%`;
+}
+
+async function pollLabOnce() {
+  if (!state.labOpen) return;
+  const sim = encodeURIComponent($("lab-sim-input").value.trim());
+  try {
+    const res = await fetch(`/api/lab/snapshot?simulate_text=${sim}`);
+    const data = await res.json();
+    if (!state.labOpen) return;
+
+    if (data.annotated_frame_b64) {
+      $("lab-cam-img").src = `data:image/jpeg;base64,${data.annotated_frame_b64}`;
+      $("lab-cam-status").textContent = data.extension_connected
+        ? "CAMERA: LIVE · EXTENSION: LINKED"
+        : "CAMERA: LIVE · EXTENSION: OFFLINE";
+    } else {
+      $("lab-cam-status").textContent = `CAMERA UNAVAILABLE: ${data.webcam_error || "busy"}`;
+    }
+
+    const ev = data.eval;
+    if (ev) {
+      const verdict = $("lab-verdict");
+      if (ev.is_studying) {
+        verdict.textContent = ev.credit_mode === "WEBCAM_DESK" ? "DESK." : "STUDYING.";
+        verdict.classList.remove("stopped");
+      } else {
+        verdict.textContent = "STOPPED.";
+        verdict.classList.add("stopped");
+      }
+      setProbBar("prob-combined-fill", "prob-combined-val", ev.combined_probability);
+      setProbBar("prob-vision-fill", "prob-vision-val", ev.vision_desk_prob);
+      setProbBar("prob-ml-fill", "prob-ml-val", ev.ml_probability);
+      $("lab-vision-meta").textContent =
+        `FACE=${data.face_count || 0} · EYES=${data.eye_count || 0} · MOTION=${Number(ev.desk_motion || 0).toFixed(1)} · BRIGHT=${Number(ev.webcam_brightness || 0).toFixed(0)}`;
+      $("lab-ml-meta").textContent = `${ev.reason}`;
+    }
+  } catch {
+    $("lab-cam-status").textContent = "LAB POLL ERROR";
+  }
+
+  if (state.labOpen) {
+    state.labTimer = setTimeout(pollLabOnce, 350);
+  }
+}
+
+function openLab() {
+  if (state.data?.locked && !state.data?.active_contract?.dry_run_only) return;
+  closeDrawer();
+  state.labOpen = true;
+  $("lab-overlay").classList.remove("hidden");
+  $("lab-overlay").setAttribute("aria-hidden", "false");
+  clearTimeout(state.labTimer);
+  pollLabOnce();
+}
+
+function closeLab() {
+  if (!state.labOpen) return;
+  state.labOpen = false;
+  clearTimeout(state.labTimer);
+  state.labTimer = null;
+  $("lab-overlay").classList.add("hidden");
+  $("lab-overlay").setAttribute("aria-hidden", "true");
+  fetch("/api/lab/release", { method: "POST" }).catch(() => {});
 }
 
 function renderMessagePreview() {
@@ -219,12 +291,16 @@ function updateTopAnchor(data) {
   const dot = $("status-dot");
   const txt = $("status-text");
   const cfgBtn = $("btn-open-config");
+  const labBtn = $("btn-open-lab");
+  const isRealLock = Boolean(data.locked && !data.active_contract?.dry_run_only);
 
   cfgBtn.classList.toggle("hidden", data.locked);
+  labBtn.classList.toggle("hidden", isRealLock);
   if (data.locked) {
     closeDrawer();
+    if (isRealLock) closeLab();
     dot.className = "status-dot on";
-    txt.textContent = "LOCKED";
+    txt.textContent = data.active_contract?.dry_run_only ? "DRY LOCK" : "LOCKED";
     return;
   }
   const ev = data.latest_eval;
@@ -263,6 +339,7 @@ function renderLockedView(data) {
   $("locked-progress-fill").style.width = `${pct.toFixed(1)}%`;
   const armedCount = (c.recipients_snapshot || []).length;
   $("locked-subline").textContent = `${fmtHMS(c.remaining_seconds)} LEFT · ${armedCount} ARMED${c.dry_run_only ? " · DRY" : ""}`;
+  $("btn-abort-dry").classList.toggle("hidden", !c.dry_run_only);
 
   $("locked-top-distraction").textContent = `TOP DISTRACTION: ${c.top_distraction || "none"}`;
   $("locked-audit").innerHTML = (data.audit_log || [])
@@ -409,8 +486,35 @@ function initEvents() {
   $("btn-open-config").addEventListener("click", openDrawer);
   $("btn-close-config").addEventListener("click", closeDrawer);
   $("drawer-backdrop").addEventListener("click", closeDrawer);
+  $("btn-open-lab").addEventListener("click", openLab);
+  $("btn-close-lab").addEventListener("click", closeLab);
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") closeDrawer();
+    if (e.key === "Escape") {
+      closeLab();
+      closeDrawer();
+    }
+  });
+
+  $("btn-abort-dry").addEventListener("click", async () => {
+    const res = await fetch("/api/contract/abort-dry-run", { method: "POST" });
+    const data = await res.json();
+    if (!res.ok) return showToast(data.detail?.message || "BLOCKED");
+    closeLab();
+    showToast("DRY RUN ABORTED");
+    fetchState();
+  });
+
+  $("btn-lab-vision-llm").addEventListener("click", async () => {
+    const out = $("lab-llm-out");
+    out.classList.remove("hidden");
+    out.textContent = "CALLING VISION LLM...";
+    const res = await fetch("/api/lab/vision-llm-check", { method: "POST" });
+    const data = await res.json();
+    if (!res.ok) {
+      out.textContent = data.detail?.message || "Vision API unavailable.";
+      return;
+    }
+    out.textContent = JSON.stringify(data, null, 2);
   });
 
   $("btn-toggle-log").addEventListener("click", () => {

@@ -10,7 +10,7 @@ WhatsAppDriver = Literal["meta_cloud", "whatsapp_bridge", "whatsapp_web"]
 BridgeProvider = Literal["whapi", "green_api", "evolution", "custom"]
 TrackingMode = Literal["screen_and_webcam", "screen_only"]
 VisionProvider = Literal["none", "gemini", "openai"]
-ContractStatus = Literal["ACTIVE", "PASSED", "FAILED"]
+ContractStatus = Literal["ACTIVE", "PASSED", "FAILED", "CANCELLED"]
 RecipientKind = Literal["group", "contact"]
 CreditMode = Literal["SCREEN", "WEBCAM_DESK", "NONE"]
 
@@ -221,7 +221,11 @@ class EvaluationSample(BaseModel):
     face_detected: bool = False
     desk_motion: float = 0.0
     webcam_brightness: float = 0.0
+    eye_count: int = 0
+    vision_present_prob: float = 0.0
+    vision_desk_prob: float = 0.0
     ml_probability: float = 0.0
+    combined_probability: float = 0.0
     vision_verdict: str = "OFF"
     is_studying: bool = False
     credit_mode: CreditMode = "NONE"

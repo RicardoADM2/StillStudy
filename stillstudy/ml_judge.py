@@ -291,14 +291,40 @@ class StudyMLJudge:
         ]
         return " ".join(p for p in parts if p)
 
-    def _match_list(self, needle_list: list[str], haystacks: list[str]) -> str:
-        for item in needle_list:
+    def _match_domain_list(self, patterns: list[str], domain: str, url_low: str) -> str:
+        dom = (domain or "").strip().lower()
+        for item in patterns:
+            pat = item.strip().lower()
+            if not pat:
+                continue
+            # Path-scoped rule (e.g. "youtube.com/shorts")
+            if "/" in pat:
+                if pat in url_low:
+                    return pat
+            # Prefix rule (e.g. "amazon.", "ebay.")
+            elif pat.endswith("."):
+                if dom.startswith(pat) or f".{pat}" in dom:
+                    return pat
+            # Exact token without dot (e.g. "canvas", "moodle", "pdf")
+            elif "." not in pat:
+                if pat == "pdf":
+                    if url_low.endswith(".pdf") or ".pdf?" in url_low:
+                        return pat
+                elif dom == pat or f".{pat}" in dom or f"{pat}." in dom:
+                    return pat
+            # Full host rule (e.g. "x.com" must NOT match "netflix.com" or "latex.com")
+            else:
+                if dom == pat or dom.endswith("." + pat):
+                    return pat
+        return ""
+
+    def _match_app_list(self, apps: list[str], app_low: str) -> str:
+        for item in apps:
             norm = item.strip().lower()
             if not norm:
                 continue
-            for h in haystacks:
-                if norm in h:
-                    return norm
+            if app_low == norm or (not norm.endswith(".exe") and norm in app_low):
+                return norm
         return ""
 
     def _should_call_vision(self, vision: VisionConfig, base_prob: float, now_ts: float) -> bool:
@@ -440,13 +466,13 @@ class StudyMLJudge:
         title_low = tab_title.lower()
         haystacks = [tab_domain, url_low, title_low, win_low, app_low]
 
-        # 1. Explicit blocklist / allowlist check
-        blocked_hit = self._match_list(config.distraction_domains_blocklist, [tab_domain, url_low, app_low])
+        # 1. Explicit blocklist / allowlist check (host-boundary safe)
+        blocked_hit = self._match_domain_list(config.distraction_domains_blocklist, tab_domain, url_low)
         if not blocked_hit and app_low in {"discord.exe", "steam.exe", "whatsapp.exe", "epicgameslauncher.exe", "cs2.exe"}:
             blocked_hit = app_low
 
-        study_domain_hit = self._match_list(config.study_domains_allowlist, [tab_domain, url_low])
-        study_app_hit = self._match_list(config.study_apps, [app_low])
+        study_domain_hit = self._match_domain_list(config.study_domains_allowlist, tab_domain, url_low)
+        study_app_hit = self._match_app_list(config.study_apps, app_low)
 
         feature_text = self._build_feature_text(app_low, win_low, url_low, title_low, tab_domain)
         ml_prob = self.predict_text_probability(feature_text)
@@ -484,8 +510,16 @@ class StudyMLJudge:
         # 3. Screen + Webcam Fusion
         webcam_checked = bool(webcam and webcam.available)
         face_detected = bool(webcam and webcam.available and webcam.face_detected)
+        eye_count = int(webcam.eye_count) if (webcam and webcam.available) else 0
         desk_motion = float(webcam.desk_motion) if (webcam and webcam.available) else 0.0
         brightness = float(webcam.brightness) if (webcam and webcam.available) else 0.0
+        vision_present_prob = float(webcam.present_prob) if (webcam and webcam.available) else 0.0
+        vision_desk_prob = float(webcam.desk_prob) if (webcam and webcam.available) else 0.0
+        if webcam_checked and vision_present_prob == 0.0 and brightness > 15.0:
+            # Backwards-compat for simple WebcamSample mocks setting only face_detected/desk_motion
+            if face_detected or desk_motion > 0.0:
+                vision_present_prob = min(0.95, (0.65 if face_detected else 0.0) + min(0.4, desk_motion / 12.0))
+                vision_desk_prob = min(0.95, (0.55 if face_detected else 0.0) + min(0.5, desk_motion / 10.0))
         local_desk_present = bool(webcam_checked and brightness > 15.0 and (face_detected or desk_motion > 4.0))
 
         is_studying = False
@@ -536,6 +570,20 @@ class StudyMLJudge:
                 else:
                     reason = f"idle {int(idle_seconds)}s (no webcam desk credit)"
 
+        # Combined calibrated study probability (0.00 - 1.00)
+        if blocked_hit or (vision_res.on_phone and vision_res.confidence >= 0.55):
+            combined_prob = 0.02
+        elif tracking_mode == "screen_and_webcam" and webcam_checked:
+            if score >= 0.55:
+                combined_prob = 0.65 * score + 0.35 * vision_desk_prob
+            elif score >= 0.35:
+                combined_prob = 0.35 * score + 0.65 * vision_desk_prob
+            else:
+                combined_prob = 0.85 * score + 0.15 * vision_desk_prob
+        else:
+            combined_prob = score if idle_seconds < config.idle_threshold_seconds else score * 0.35
+        combined_prob = max(0.01, min(0.99, combined_prob))
+
         distraction_source = ""
         if not is_studying:
             if vision_res.on_phone:
@@ -564,7 +612,11 @@ class StudyMLJudge:
             face_detected=face_detected,
             desk_motion=desk_motion,
             webcam_brightness=brightness,
+            eye_count=eye_count,
+            vision_present_prob=round(vision_present_prob, 3),
+            vision_desk_prob=round(vision_desk_prob, 3),
             ml_probability=round(score, 3),
+            combined_probability=round(combined_prob, 3),
             vision_verdict=vision_res.label,
             is_studying=is_studying,
             credit_mode=credit_mode,  # type: ignore[arg-type]

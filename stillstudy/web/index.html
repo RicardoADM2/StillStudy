@@ -11,6 +11,7 @@
     <div id="age-clock" class="mono age-clock">21.99302776</div>
     <div class="topbar-right mono">
       <span id="status-anchor" class="status-anchor"><span id="status-dot" class="status-dot"></span><span id="status-text">LIVE</span></span>
+      <button id="btn-open-lab" type="button" class="bare-btn">LAB</button>
       <button id="btn-open-config" type="button" class="bare-btn">CONFIG</button>
     </div>
   </header>
@@ -64,7 +65,10 @@
 
       <div id="locked-subline" class="mono locked-subline">06:00:00 LEFT · 0 ARMED</div>
 
-      <button id="btn-toggle-log" type="button" class="bare-btn log-toggle">LOG</button>
+      <div class="locked-actions">
+        <button id="btn-toggle-log" type="button" class="bare-btn log-toggle">LOG</button>
+        <button id="btn-abort-dry" type="button" class="bare-btn abort-btn hidden">ABORT DRY RUN</button>
+      </div>
 
       <div id="locked-log-drawer" class="log-panel hidden mono">
         <div id="locked-top-distraction" class="log-meta dim"></div>
@@ -85,6 +89,61 @@
       <div id="term-receipts" class="receipts-box mono hidden"></div>
     </section>
   </main>
+
+  <!-- FULL-SCREEN LIVE VISION & ML LAB -->
+  <div id="lab-overlay" class="lab-overlay hidden" aria-hidden="true">
+    <div class="lab-head">
+      <span class="drawer-title mono">VISION &amp; ML LAB</span>
+      <button id="btn-close-lab" type="button" class="bare-btn close-btn" aria-label="Close Lab">×</button>
+    </div>
+
+    <div class="lab-grid">
+      <div class="lab-cam-wrap">
+        <img id="lab-cam-img" class="lab-cam-img" alt="Live webcam feed">
+        <div id="lab-cam-status" class="mono tiny dim">INITIALIZING CAMERA...</div>
+      </div>
+
+      <div class="lab-metrics">
+        <div id="lab-verdict" class="verdict-title lab-verdict">WAITING.</div>
+
+        <div class="prob-block">
+          <div class="prob-head mono">
+            <span>COMBINED STUDY</span>
+            <span id="prob-combined-val">0%</span>
+          </div>
+          <div class="prob-rail"><div id="prob-combined-fill" class="prob-fill"></div></div>
+        </div>
+
+        <div class="prob-block">
+          <div class="prob-head mono">
+            <span>VISION / DESK</span>
+            <span id="prob-vision-val">0%</span>
+          </div>
+          <div class="prob-rail"><div id="prob-vision-fill" class="prob-fill"></div></div>
+          <div id="lab-vision-meta" class="mono tiny dim">FACE=0 · EYES=0 · MOTION=0.0 · BRIGHT=0</div>
+        </div>
+
+        <div class="prob-block">
+          <div class="prob-head mono">
+            <span>SCREEN / ML</span>
+            <span id="prob-ml-val">0%</span>
+          </div>
+          <div class="prob-rail"><div id="prob-ml-fill" class="prob-fill"></div></div>
+          <div id="lab-ml-meta" class="mono tiny dim">-</div>
+        </div>
+
+        <div class="lab-sim-row">
+          <label for="lab-sim-input">SIMULATE TAB / APP (OPTIONAL)</label>
+          <input id="lab-sim-input" class="bare-subject lab-sim-input" type="text" placeholder="instagram.com  or  MIT 8.02 lecture">
+        </div>
+
+        <div class="btn-row">
+          <button id="btn-lab-vision-llm" type="button" class="btn">CHECK VISION LLM</button>
+        </div>
+        <div id="lab-llm-out" class="mono small-log hidden"></div>
+      </div>
+    </div>
+  </div>
 
   <!-- SLIDE-OVER CONFIG DRAWER (ONLY WHEN UNLOCKED) -->
   <div id="drawer-backdrop" class="drawer-backdrop hidden"></div>
