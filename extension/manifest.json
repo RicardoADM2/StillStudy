@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "StillStudy Browser Monitor",
+  "version": "1.0.0",
+  "description": "Reports active tab URL, title, and interaction timing (never keystroke content) to your local StillStudy server.",
+  "permissions": ["tabs", "storage", "alarms"],
+  "host_permissions": [
+    "http://127.0.0.1:8765/*",
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "StillStudy"
+  }
+}

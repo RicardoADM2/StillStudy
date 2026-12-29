@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <style>
+    * { box-sizing: border-box; border-radius: 0; margin: 0; padding: 0; }
+    body {
+      width: 260px;
+      background: #000000;
+      color: #dce3e8;
+      font-family: Consolas, monospace;
+      padding: 14px;
+      border: 1px solid #232c33;
+    }
+    .title {
+      font-family: "Times New Roman", serif;
+      font-size: 18px;
+      font-weight: 700;
+      transform: scaleX(0.86) scaleY(1.2);
+      transform-origin: left;
+      margin-bottom: 10px;
+    }
+    .row { font-size: 11px; color: #b8c4cc; line-height: 1.7; }
+    .dim { color: #525e66; }
+    a {
+      display: block;
+      margin-top: 12px;
+      text-align: center;
+      border: 1px solid #46545f;
+      color: #dce3e8;
+      text-decoration: none;
+      padding: 6px;
+      font-size: 10px;
+      letter-spacing: 0.08em;
+    }
+    a:hover { background: #dce3e8; color: #000000; }
+  </style>
+</head>
+<body>
+  <div class="title">STILLSTUDY</div>
+  <div id="body" class="row dim">Checking local server...</div>
+  <a href="http://127.0.0.1:8765" target="_blank">OPEN DASHBOARD</a>
+  <script src="popup.js"></script>
+</body>
+</html>

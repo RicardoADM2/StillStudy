@@ -1,0 +1,28 @@
+# Python bytecode & test caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments & secrets
+.venv/
+venv/
+env/
+.env
+.env.*
+
+# Runtime state, SQLite database, trained local model, browser session profile
+data/
+*.db
+*.db-wal
+*.db-shm
+*.joblib
+wa_profile/
+
+# OS / editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
