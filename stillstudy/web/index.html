@@ -8,338 +8,288 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="topbar-left">
-      <span class="brand">STILLSTUDY</span>
-      <span class="sep">/</span>
-      <span id="age-clock" class="mono age-clock">21.99420000</span>
-    </div>
+    <div id="age-clock" class="mono age-clock">21.99302776</div>
     <div class="topbar-right mono">
-      <span id="badge-ext" class="badge badge-dim">EXT: OFFLINE</span>
-      <span id="badge-screen" class="badge badge-dim">SCREEN: IDLE</span>
-      <span id="badge-webcam" class="badge badge-dim">WEBCAM: IDLE</span>
-      <span id="badge-cloud" class="badge badge-dim">CLOUD: LOCAL</span>
-      <span id="badge-lock" class="badge">UNLOCKED</span>
+      <span id="status-anchor" class="status-anchor"><span id="status-dot" class="status-dot"></span><span id="status-text">LIVE</span></span>
+      <button id="btn-open-config" type="button" class="bare-btn">CONFIG</button>
     </div>
   </header>
 
-  <main id="app-root" class="container">
-    <!-- UNLOCKED SETUP VIEW -->
-    <section id="view-setup" class="grid-2">
-      <div class="panel monolith-panel">
-        <div class="eyebrow">CONTRACT SETUP · ZERO CANCEL ONCE ARMED</div>
-        <h1 class="display-title">LOCK THE<br>HOURS.</h1>
-        <p class="subtitle">
-          Screen, browser, and webcam verify every credited minute. Miss the target before the deadline and the message fires automatically to every armed WhatsApp recipient.
-        </p>
+  <main class="void-stage">
+    <!-- UNLOCKED: BARE VOID -->
+    <section id="view-setup" class="monolith">
+      <h1 class="display-title">LOCK THE<br>HOURS.</h1>
 
+      <div class="hours-line mono">
+        <span class="num-unit">
+          <input id="input-target-hours" class="bare-num" type="number" step="0.25" min="0.1" max="24" value="4.0" aria-label="Target hours">
+          <span class="unit">H</span>
+        </span>
+        <span class="hours-sep">IN</span>
+        <span class="num-unit">
+          <input id="input-window-hours" class="bare-num" type="number" step="0.25" min="0.1" max="168" value="6.0" aria-label="Window hours">
+          <span class="unit">H</span>
+        </span>
+      </div>
+
+      <div class="meta-line">
+        <input id="input-subject" class="bare-subject" type="text" value="Physics" maxlength="120" placeholder="Subject" aria-label="Subject">
+        <div class="mode-switch mono">
+          <button type="button" id="mode-screen-webcam" class="mode-opt active">SCREEN + CAM</button>
+          <span class="mode-slash">/</span>
+          <button type="button" id="mode-screen-only" class="mode-opt">SCREEN</button>
+        </div>
+      </div>
+
+      <button id="btn-hold-lock" type="button" class="hold-btn">
+        <span class="hold-fill" id="hold-fill"></span>
+        <span class="hold-label" id="hold-label">HOLD TO LOCK</span>
+      </button>
+
+      <div id="setup-error" class="mono error-text hidden"></div>
+    </section>
+
+    <!-- LOCKED: BARE VOID MONOLITH -->
+    <section id="view-locked" class="monolith monolith-wide hidden">
+      <div id="locked-verdict" class="verdict-title">STUDYING.</div>
+
+      <div class="locked-time mono">
+        <span id="locked-verified" class="big-time">00:00:00</span>
+        <span id="locked-target" class="target-time">/ 04:00:00</span>
+      </div>
+
+      <div class="progress-rail">
+        <div id="locked-progress-fill" class="progress-fill"></div>
+      </div>
+
+      <div id="locked-subline" class="mono locked-subline">06:00:00 LEFT · 0 ARMED</div>
+
+      <button id="btn-toggle-log" type="button" class="bare-btn log-toggle">LOG</button>
+
+      <div id="locked-log-drawer" class="log-panel hidden mono">
+        <div id="locked-top-distraction" class="log-meta dim"></div>
+        <div id="locked-audit" class="audit-feed"></div>
+      </div>
+    </section>
+
+    <!-- TERMINAL: FAILED / CLEARED -->
+    <section id="view-terminal" class="monolith hidden">
+      <div id="term-title" class="verdict-title">FAILED.</div>
+      <div id="term-summary" class="mono term-line"></div>
+      <div class="term-actions">
+        <button id="btn-toggle-receipts" type="button" class="bare-btn">RECEIPTS</button>
+        <button id="btn-dismiss-terminal" type="button" class="hold-btn btn-return">
+          <span class="hold-label">RETURN</span>
+        </button>
+      </div>
+      <div id="term-receipts" class="receipts-box mono hidden"></div>
+    </section>
+  </main>
+
+  <!-- SLIDE-OVER CONFIG DRAWER (ONLY WHEN UNLOCKED) -->
+  <div id="drawer-backdrop" class="drawer-backdrop hidden"></div>
+  <aside id="config-drawer" class="config-drawer hidden" aria-hidden="true">
+    <div class="drawer-head">
+      <span class="drawer-title mono">CONFIG</span>
+      <button id="btn-close-config" type="button" class="bare-btn close-btn" aria-label="Close">×</button>
+    </div>
+
+    <div class="tabs">
+      <button type="button" class="tab-btn active" data-tab="whatsapp">WHATSAPP</button>
+      <button type="button" class="tab-btn" data-tab="message">MESSAGE</button>
+      <button type="button" class="tab-btn" data-tab="ml">MODEL</button>
+      <button type="button" class="tab-btn" data-tab="cloud">CLOUD</button>
+      <button type="button" class="tab-btn" data-tab="history">HISTORY</button>
+    </div>
+
+    <div class="drawer-body">
+      <!-- WHATSAPP -->
+      <div id="tab-whatsapp" class="tab-pane active">
         <div class="field-row">
-          <div class="field">
-            <label for="input-subject">SUBJECT</label>
-            <input id="input-subject" type="text" value="Electromagnetism / Physics" maxlength="120">
+          <label for="wa-driver">DRIVER</label>
+          <select id="wa-driver">
+            <option value="whatsapp_bridge">Bridge (Whapi / Green-API / Evolution — Groups)</option>
+            <option value="whatsapp_web">WhatsApp Web (Playwright — Local Groups)</option>
+            <option value="meta_cloud">Meta Cloud API (Contacts Only)</option>
+          </select>
+        </div>
+
+        <div id="cfg-bridge" class="driver-box">
+          <div class="field-row cols-2">
+            <div class="field">
+              <label for="wa-bridge-provider">PROVIDER</label>
+              <select id="wa-bridge-provider">
+                <option value="whapi">Whapi</option>
+                <option value="green_api">Green-API</option>
+                <option value="evolution">Evolution</option>
+                <option value="custom">Custom</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="wa-bridge-token">TOKEN</label>
+              <input id="wa-bridge-token" type="password" placeholder="Token">
+            </div>
+          </div>
+          <div class="field-row">
+            <label for="wa-bridge-url">ENDPOINT URL</label>
+            <input id="wa-bridge-url" type="text" placeholder="https://gate.whapi.cloud/messages/text">
           </div>
         </div>
 
+        <div id="cfg-meta" class="driver-box hidden">
+          <div class="field-row cols-2">
+            <div class="field">
+              <label for="wa-meta-phone-id">PHONE ID</label>
+              <input id="wa-meta-phone-id" type="text" placeholder="123456789012345">
+            </div>
+            <div class="field">
+              <label for="wa-meta-token">ACCESS TOKEN</label>
+              <input id="wa-meta-token" type="password" placeholder="EAA...">
+            </div>
+          </div>
+        </div>
+
+        <div id="cfg-web" class="driver-box hidden">
+          <div class="field-row">
+            <label for="wa-web-profile">PROFILE DIR</label>
+            <input id="wa-web-profile" type="text" value="data/wa_profile">
+          </div>
+        </div>
+
+        <div class="divider"></div>
+        <div class="section-head">
+          <span>RECIPIENTS</span>
+          <button id="btn-add-recipient" type="button" class="mini-btn">+ ADD</button>
+        </div>
+        <div id="recipients-list" class="recipients-list"></div>
+
+        <div class="divider"></div>
         <div class="field-row cols-2">
           <div class="field">
-            <label for="input-target-hours">TARGET STUDY HOURS</label>
-            <input id="input-target-hours" type="number" step="0.25" min="0.1" max="24" value="4.0">
+            <label for="wa-discord">DISCORD WEBHOOK</label>
+            <input id="wa-discord" type="password" placeholder="Optional">
           </div>
           <div class="field">
-            <label for="input-window-hours">DEADLINE WINDOW (HOURS)</label>
-            <input id="input-window-hours" type="number" step="0.25" min="0.1" max="168" value="6.0">
+            <label for="wa-tg-chat">TELEGRAM CHAT ID</label>
+            <input id="wa-tg-chat" type="text" placeholder="Optional">
           </div>
         </div>
-
         <div class="field-row">
-          <label>TRACKING MODE</label>
-          <div class="segmented">
-            <button type="button" id="mode-screen-webcam" class="seg-btn active" data-mode="screen_and_webcam">
-              SCREEN + WEBCAM DESK CHECK
-            </button>
-            <button type="button" id="mode-screen-only" class="seg-btn" data-mode="screen_only">
-              SCREEN ONLY
-            </button>
-          </div>
-        </div>
-
-        <div class="live-strip">
-          <div class="strip-head">
-            <span>LIVE ML SENSOR READOUT</span>
-            <span id="live-verdict-pill" class="mono dim">WAITING</span>
-          </div>
-          <div id="live-sensor-details" class="mono small-text">
-            Collecting first foreground window &amp; webcam sample...
-          </div>
+          <label for="wa-tg-token">TELEGRAM TOKEN</label>
+          <input id="wa-tg-token" type="password" placeholder="Optional">
         </div>
 
         <label class="checkbox-row">
           <input id="input-dry-run-only" type="checkbox">
-          <span>ARM AS DRY-RUN TEST (logs message instead of sending real WhatsApp)</span>
+          <span>DRY-RUN CONTRACT</span>
         </label>
 
-        <div class="hold-wrapper">
-          <button id="btn-hold-lock" type="button" class="hold-btn">
-            <span class="hold-fill" id="hold-fill"></span>
-            <span class="hold-label" id="hold-label">HOLD 3.5S TO LOCK CONTRACT</span>
-          </button>
-          <div class="hold-hint mono">
-            NO CANCEL · NO PAUSE · NO CONFIG EDITS UNTIL PASSED OR DEADLINE FIRES
-          </div>
+        <div class="btn-row">
+          <button id="btn-save-config" type="button" class="btn">SAVE</button>
+          <button id="btn-test-dry" type="button" class="btn">DRY TEST</button>
+          <button id="btn-test-real" type="button" class="btn btn-warn">REAL PING</button>
         </div>
-        <div id="setup-error" class="mono error-text hidden"></div>
+        <div id="dispatch-test-out" class="mono small-log hidden"></div>
       </div>
 
-      <div class="panel config-panel">
-        <div class="tabs">
-          <button class="tab-btn active" data-tab="whatsapp">WHATSAPP</button>
-          <button class="tab-btn" data-tab="message">PENALTY</button>
-          <button class="tab-btn" data-tab="ml">ML &amp; VISION</button>
-          <button class="tab-btn" data-tab="cloud">CLOUD SWITCH</button>
-          <button class="tab-btn" data-tab="history">HISTORY</button>
+      <!-- MESSAGE -->
+      <div id="tab-message" class="tab-pane">
+        <div class="field-row">
+          <label for="input-message-tpl">TEMPLATE</label>
+          <textarea id="input-message-tpl" rows="5"></textarea>
+          <div class="mono tiny dim">{subject} {target_hours} {logged_hours} {deficit_minutes} {top_distraction} {deadline_str}</div>
         </div>
+        <div class="preview-box">
+          <div class="eyebrow">PREVIEW</div>
+          <div id="message-preview" class="mono small-text"></div>
+        </div>
+        <div class="btn-row">
+          <button id="btn-save-msg" type="button" class="btn">SAVE</button>
+        </div>
+      </div>
 
-        <!-- TAB: WHATSAPP -->
-        <div id="tab-whatsapp" class="tab-pane active">
-          <div class="field-row">
-            <label for="wa-driver">DELIVERY DRIVER</label>
-            <select id="wa-driver">
-              <option value="whatsapp_bridge">WhatsApp Group Bridge (Whapi / Green-API / Evolution / Custom — Groups + Contacts)</option>
-              <option value="whatsapp_web">WhatsApp Web Local (Playwright — Free Local Groups + Contacts)</option>
-              <option value="meta_cloud">Meta Cloud API (Official — Individual Contacts ONLY, no groups)</option>
+      <!-- MODEL -->
+      <div id="tab-ml" class="tab-pane">
+        <div class="stat-row mono">
+          <span>TF-IDF + LogReg</span>
+          <span><span id="ml-sample-count">0</span> SAMPLES</span>
+          <span><span id="ml-feedback-count">0</span> CUSTOM</span>
+        </div>
+        <div id="live-sensor-details" class="mono small-log sensor-box">WAITING...</div>
+
+        <div class="divider"></div>
+        <div class="field-row cols-2">
+          <div class="field">
+            <label for="vision-provider">VISION API</label>
+            <select id="vision-provider">
+              <option value="none">OFF</option>
+              <option value="gemini">Gemini</option>
+              <option value="openai">OpenAI</option>
             </select>
           </div>
-          <div id="driver-note" class="mono note-box"></div>
-
-          <div id="cfg-bridge" class="driver-box">
-            <div class="field-row cols-2">
-              <div class="field">
-                <label for="wa-bridge-provider">BRIDGE PROVIDER</label>
-                <select id="wa-bridge-provider">
-                  <option value="whapi">Whapi.cloud</option>
-                  <option value="green_api">Green-API</option>
-                  <option value="evolution">Evolution API</option>
-                  <option value="custom">Custom JSON Webhook</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="wa-bridge-token">API TOKEN / KEY</label>
-                <input id="wa-bridge-token" type="password" placeholder="Bearer / API token">
-              </div>
-            </div>
-            <div class="field-row">
-              <label for="wa-bridge-url">BRIDGE ENDPOINT URL</label>
-              <input id="wa-bridge-url" type="text" placeholder="https://gate.whapi.cloud/messages/text">
-            </div>
-          </div>
-
-          <div id="cfg-meta" class="driver-box hidden">
-            <div class="field-row cols-2">
-              <div class="field">
-                <label for="wa-meta-phone-id">PHONE NUMBER ID</label>
-                <input id="wa-meta-phone-id" type="text" placeholder="123456789012345">
-              </div>
-              <div class="field">
-                <label for="wa-meta-token">ACCESS TOKEN</label>
-                <input id="wa-meta-token" type="password" placeholder="EAA...">
-              </div>
-            </div>
-          </div>
-
-          <div id="cfg-web" class="driver-box hidden">
-            <div class="field-row">
-              <label for="wa-web-profile">CHROMIUM PROFILE DIR</label>
-              <input id="wa-web-profile" type="text" value="data/wa_profile">
-            </div>
-            <div class="mono note-box">
-              Requires Playwright. Run <code>scripts\install_whatsapp_web.ps1</code> once and scan the QR code. Works for exact WhatsApp group names and contacts — PC must stay awake at deadline.
-            </div>
-          </div>
-
-          <div class="divider"></div>
-          <div class="section-head">
-            <span>ARMED RECIPIENTS (GROUPS &amp; CONTACTS)</span>
-            <button id="btn-add-recipient" type="button" class="mini-btn">+ ADD</button>
-          </div>
-          <div id="recipients-list" class="recipients-list"></div>
-
-          <div class="divider"></div>
-          <div class="field-row cols-2">
-            <div class="field">
-              <label for="wa-discord">DISCORD BACKUP WEBHOOK (OPTIONAL)</label>
-              <input id="wa-discord" type="password" placeholder="https://discord.com/api/webhooks/...">
-            </div>
-            <div class="field">
-              <label for="wa-tg-chat">TELEGRAM CHAT ID (OPTIONAL)</label>
-              <input id="wa-tg-chat" type="text" placeholder="-1001234567890">
-            </div>
-          </div>
-          <div class="field-row">
-            <label for="wa-tg-token">TELEGRAM BOT TOKEN (OPTIONAL)</label>
-            <input id="wa-tg-token" type="password" placeholder="123456:ABC-...">
-          </div>
-
-          <div class="btn-row">
-            <button id="btn-save-config" type="button" class="btn">SAVE CONFIG</button>
-            <button id="btn-test-dry" type="button" class="btn">DRY-RUN TEST</button>
-            <button id="btn-test-real" type="button" class="btn btn-warn">SEND REAL PING</button>
-          </div>
-          <div id="dispatch-test-out" class="mono small-log hidden"></div>
-        </div>
-
-        <!-- TAB: PENALTY MESSAGE -->
-        <div id="tab-message" class="tab-pane">
-          <div class="field-row">
-            <label for="input-message-tpl">FAILURE CONFESSION TEMPLATE</label>
-            <textarea id="input-message-tpl" rows="5"></textarea>
-            <div class="mono tiny dim">
-              Placeholders: {subject} {target_hours} {logged_hours} {deficit_minutes} {top_distraction} {deadline_str} {timestamp}
-            </div>
-          </div>
-          <div class="preview-box">
-            <div class="eyebrow">RENDERED PREVIEW (IF YOU FAIL 4H WITH 1.2H LOGGED)</div>
-            <div id="message-preview" class="mono small-text"></div>
-          </div>
-          <div class="btn-row">
-            <button id="btn-save-msg" type="button" class="btn">SAVE TEMPLATE</button>
+          <div class="field">
+            <label for="vision-model">MODEL</label>
+            <input id="vision-model" type="text" value="gemini-2.5-flash">
           </div>
         </div>
-
-        <!-- TAB: ML & VISION -->
-        <div id="tab-ml" class="tab-pane">
-          <div class="stat-row mono">
-            <div><span class="dim">MODEL:</span> TF-IDF + LogisticRegression</div>
-            <div><span class="dim">SAMPLES:</span> <span id="ml-sample-count">0</span></div>
-            <div><span class="dim">CUSTOM:</span> <span id="ml-feedback-count">0</span></div>
+        <div class="field-row cols-2">
+          <div class="field">
+            <label for="vision-key">API KEY</label>
+            <input id="vision-key" type="password" placeholder="Optional">
           </div>
-
-          <div class="field-row cols-2">
-            <div class="field">
-              <label for="vision-provider">VISION LLM JUDGE (OPTIONAL)</label>
-              <select id="vision-provider">
-                <option value="none">OFF (Local ML + OpenCV Webcam)</option>
-                <option value="gemini">Gemini Vision API</option>
-                <option value="openai">OpenAI Vision API</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="vision-model">MODEL</label>
-              <input id="vision-model" type="text" value="gemini-2.5-flash">
-            </div>
-          </div>
-          <div class="field-row cols-2">
-            <div class="field">
-              <label for="vision-key">VISION API KEY</label>
-              <input id="vision-key" type="password" placeholder="Optional API key for screenshot/phone judging">
-            </div>
-            <div class="field">
-              <label for="vision-interval">CHECK INTERVAL (SEC)</label>
-              <input id="vision-interval" type="number" min="20" max="900" value="120">
-            </div>
-          </div>
-
-          <div class="field-row">
-            <label for="input-dob">DATE OF BIRTH (FOR AGE CLOCK)</label>
-            <input id="input-dob" type="date" value="2005-01-01">
-          </div>
-
-          <div class="divider"></div>
-          <div class="eyebrow">TRAIN / CORRECT LOCAL CLASSIFIER</div>
-          <div class="field-row">
-            <input id="ml-test-input" type="text" placeholder="e.g. youtube.com MIT 8.02 Maxwell equations lecture">
-          </div>
-          <div class="btn-row">
-            <button id="btn-ml-predict" type="button" class="btn">TEST PREDICT</button>
-            <button id="btn-fb-study" type="button" class="btn">LABEL: STUDY</button>
-            <button id="btn-fb-distract" type="button" class="btn">LABEL: DISTRACTION</button>
-          </div>
-          <div id="ml-predict-out" class="mono small-log hidden"></div>
-
-          <div class="divider"></div>
-          <div class="btn-row">
-            <button id="btn-save-ml" type="button" class="btn">SAVE ML &amp; VISION SETTINGS</button>
+          <div class="field">
+            <label for="vision-interval">INTERVAL (S)</label>
+            <input id="vision-interval" type="number" min="20" max="900" value="120">
           </div>
         </div>
-
-        <!-- TAB: CLOUD SWITCH -->
-        <div id="tab-cloud" class="tab-pane">
-          <p class="subtitle small">
-            If you shut down this PC or kill StillStudy, a local process cannot fire WhatsApp. Deploy the included free Cloudflare Worker (<code>cloudflare_worker/worker.js</code>) so the deadline fires remotely from the edge.
-          </p>
-          <label class="checkbox-row">
-            <input id="cloud-enabled" type="checkbox">
-            <span>ENABLE REMOTE CLOUDFLARE DEAD-MAN'S SWITCH</span>
-          </label>
-          <div class="field-row">
-            <label for="cloud-url">WORKER URL</label>
-            <input id="cloud-url" type="text" placeholder="https://stillstudy-switch.yourname.workers.dev">
-          </div>
-          <div class="field-row">
-            <label for="cloud-secret">SHARED SECRET (X-StillStudy-Secret)</label>
-            <input id="cloud-secret" type="password" placeholder="Random strong secret">
-          </div>
-          <div class="btn-row">
-            <button id="btn-save-cloud" type="button" class="btn">SAVE CLOUD SWITCH</button>
-          </div>
+        <div class="field-row">
+          <label for="input-dob">DOB</label>
+          <input id="input-dob" type="date" value="2005-01-01">
         </div>
 
-        <!-- TAB: HISTORY -->
-        <div id="tab-history" class="tab-pane">
-          <div id="history-list" class="history-list mono"></div>
+        <div class="divider"></div>
+        <div class="field-row">
+          <label for="ml-test-input">CLASSIFY / LABEL</label>
+          <input id="ml-test-input" type="text" placeholder="youtube.com MIT 8.02 lecture">
         </div>
-      </div>
-    </section>
+        <div class="btn-row">
+          <button id="btn-ml-predict" type="button" class="btn">TEST</button>
+          <button id="btn-fb-study" type="button" class="btn">+ STUDY</button>
+          <button id="btn-fb-distract" type="button" class="btn">+ DISTRACT</button>
+        </div>
+        <div id="ml-predict-out" class="mono small-log hidden"></div>
 
-    <!-- LOCKED ACTIVE CONTRACT VIEW -->
-    <section id="view-locked" class="hidden">
-      <div class="lock-banner mono">
-        CONFIGURATION FROZEN — ZERO CANCEL · ZERO EDIT · ZERO BYPASS
-      </div>
-
-      <div class="locked-monolith">
-        <div id="locked-subject" class="eyebrow">STUDY CONTRACT</div>
-        <div id="locked-verdict" class="verdict-title">CHECKING</div>
-        <div id="locked-reason" class="mono dim small-text">Evaluating active screen &amp; webcam...</div>
-
-        <div class="counters-grid">
-          <div class="counter-box">
-            <div class="eyebrow">VERIFIED STUDY / TARGET</div>
-            <div id="locked-progress" class="mono giant-num">00:00:00 / 04:00:00</div>
-            <div class="progress-rail">
-              <div id="locked-progress-fill" class="progress-fill"></div>
-            </div>
-          </div>
-          <div class="counter-box">
-            <div class="eyebrow">DEADLINE IN</div>
-            <div id="locked-countdown" class="mono giant-num">06:00:00</div>
-            <div id="locked-credit-meta" class="mono tiny dim">SCREEN: 00:00 · DESK: 00:00 · DISTRACTED: 00:00</div>
-          </div>
+        <div class="divider"></div>
+        <div class="btn-row">
+          <button id="btn-save-ml" type="button" class="btn">SAVE</button>
         </div>
       </div>
 
-      <div class="grid-2 locked-lower">
-        <div class="panel">
-          <div class="eyebrow">ARMED ON FAILURE (WHATSAPP)</div>
-          <div id="locked-recipients" class="mono small-list"></div>
-          <div class="divider"></div>
-          <div class="eyebrow">TOP DISTRACTIONS LOGGED</div>
-          <div id="locked-distractions" class="mono small-list"></div>
+      <!-- CLOUD -->
+      <div id="tab-cloud" class="tab-pane">
+        <label class="checkbox-row">
+          <input id="cloud-enabled" type="checkbox">
+          <span>ENABLE WORKER SWITCH</span>
+        </label>
+        <div class="field-row">
+          <label for="cloud-url">WORKER URL</label>
+          <input id="cloud-url" type="text" placeholder="https://stillstudy-switch.workers.dev">
         </div>
-        <div class="panel">
-          <div class="eyebrow">LIVE ML &amp; WEBCAM AUDIT LOG</div>
-          <div id="locked-audit" class="audit-feed mono"></div>
+        <div class="field-row">
+          <label for="cloud-secret">SECRET</label>
+          <input id="cloud-secret" type="password" placeholder="X-StillStudy-Secret">
+        </div>
+        <div class="btn-row">
+          <button id="btn-save-cloud" type="button" class="btn">SAVE</button>
         </div>
       </div>
-    </section>
 
-    <!-- TERMINAL OVERLAY (FAILED / PASSED) -->
-    <section id="view-terminal" class="hidden terminal-monolith">
-      <div class="eyebrow" id="term-eyebrow">CONTRACT COMPLETE</div>
-      <div class="verdict-title" id="term-title">CONTRACT FAILED.</div>
-      <div class="mono subtitle" id="term-summary"></div>
-      <div id="term-receipts" class="receipts-box mono"></div>
-      <button id="btn-dismiss-terminal" type="button" class="btn">RETURN TO SETUP</button>
-    </section>
-  </main>
+      <!-- HISTORY -->
+      <div id="tab-history" class="tab-pane">
+        <div id="history-list" class="history-list mono"></div>
+      </div>
+    </div>
+  </aside>
 
   <div id="toast" class="toast mono hidden"></div>
   <script src="/static/app.js"></script>

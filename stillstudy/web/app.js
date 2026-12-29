@@ -10,7 +10,6 @@ const state = {
 };
 
 const HOLD_MS = 3500;
-
 const $ = (id) => document.getElementById(id);
 
 function showToast(msg) {
@@ -18,7 +17,7 @@ function showToast(msg) {
   el.textContent = msg;
   el.classList.remove("hidden");
   clearTimeout(showToast._t);
-  showToast._t = setTimeout(() => el.classList.add("hidden"), 2800);
+  showToast._t = setTimeout(() => el.classList.add("hidden"), 2400);
 }
 
 function fmtHMS(totalSec) {
@@ -29,6 +28,14 @@ function fmtHMS(totalSec) {
   return `${hh}:${mm}:${ss}`;
 }
 
+function escAttr(str) {
+  return String(str || "")
+    .replaceAll("&", "&amp;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+}
+
 function updateAgeClock() {
   const dob = new Date(`${state.dobIso || "2005-01-01"}T00:00:00Z`);
   if (!Number.isNaN(dob.getTime())) {
@@ -36,6 +43,19 @@ function updateAgeClock() {
     $("age-clock").textContent = years.toFixed(8);
   }
   requestAnimationFrame(updateAgeClock);
+}
+
+function openDrawer() {
+  if (state.data?.locked) return;
+  $("config-drawer").classList.remove("hidden");
+  $("drawer-backdrop").classList.remove("hidden");
+  $("config-drawer").setAttribute("aria-hidden", "false");
+}
+
+function closeDrawer() {
+  $("config-drawer").classList.add("hidden");
+  $("drawer-backdrop").classList.add("hidden");
+  $("config-drawer").setAttribute("aria-hidden", "true");
 }
 
 function renderMessagePreview() {
@@ -60,37 +80,27 @@ function updateDriverBoxes() {
   $("cfg-bridge").classList.toggle("hidden", driver !== "whatsapp_bridge");
   $("cfg-meta").classList.toggle("hidden", driver !== "meta_cloud");
   $("cfg-web").classList.toggle("hidden", driver !== "whatsapp_web");
-
-  const notes = {
-    whatsapp_bridge:
-      "RECOMMENDED FOR GROUP CHATS: Works with both WhatsApp group JIDs (1203630...@g.us) and contacts, and can fire remotely from the Cloudflare Worker even if this PC is off.",
-    whatsapp_web:
-      "FREE LOCAL GROUP SENDING: Uses Playwright + your logged-in web.whatsapp.com session. Enter the exact group chat or contact name. PC must remain on at deadline.",
-    meta_cloud:
-      "OFFICIAL META API LIMITATION: Meta Cloud API only sends to individual phone numbers (E.164 digits, e.g. 34612345678). It does NOT support personal WhatsApp group chats.",
-  };
-  $("driver-note").textContent = notes[driver] || "";
 }
 
 function renderRecipients() {
   const list = $("recipients-list");
   list.innerHTML = "";
   if (state.recipients.length === 0) {
-    list.innerHTML = `<div class="mono tiny dim">No WhatsApp groups or contacts configured yet. Click + ADD.</div>`;
+    list.innerHTML = `<div class="mono tiny dim">None</div>`;
     return;
   }
   state.recipients.forEach((r, idx) => {
     const row = document.createElement("div");
     row.className = "recipient-row";
     row.innerHTML = `
-      <input type="text" data-idx="${idx}" data-field="name" placeholder="Label (e.g. Physics Group)" value="${escAttr(r.name)}">
-      <input type="text" data-idx="${idx}" data-field="target" placeholder="12036...@g.us / 346..." value="${escAttr(r.target)}">
+      <input type="text" data-idx="${idx}" data-field="name" placeholder="Name" value="${escAttr(r.name)}">
+      <input type="text" data-idx="${idx}" data-field="target" placeholder="JID / Phone" value="${escAttr(r.target)}">
       <select data-idx="${idx}" data-field="kind">
-        <option value="group" ${r.kind === "group" ? "selected" : ""}>GROUP</option>
-        <option value="contact" ${r.kind === "contact" ? "selected" : ""}>CONTACT</option>
+        <option value="group" ${r.kind === "group" ? "selected" : ""}>GRP</option>
+        <option value="contact" ${r.kind === "contact" ? "selected" : ""}>DM</option>
       </select>
-      <input type="checkbox" data-idx="${idx}" data-field="enabled" ${r.enabled ? "checked" : ""} title="Enabled">
-      <button type="button" class="mini-btn" data-remove="${idx}">X</button>
+      <input type="checkbox" data-idx="${idx}" data-field="enabled" ${r.enabled ? "checked" : ""}>
+      <button type="button" class="mini-btn" data-remove="${idx}">×</button>
     `;
     list.appendChild(row);
   });
@@ -99,11 +109,7 @@ function renderRecipients() {
     el.addEventListener("change", () => {
       const idx = Number(el.dataset.idx);
       const field = el.dataset.field;
-      if (field === "enabled") {
-        state.recipients[idx].enabled = el.checked;
-      } else {
-        state.recipients[idx][field] = el.value;
-      }
+      state.recipients[idx][field] = field === "enabled" ? el.checked : el.value;
       state.configDirty = true;
     });
   });
@@ -114,14 +120,6 @@ function renderRecipients() {
       renderRecipients();
     });
   });
-}
-
-function escAttr(str) {
-  return String(str || "")
-    .replaceAll("&", "&amp;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
 }
 
 function populateConfigInputs(cfg) {
@@ -200,131 +198,96 @@ function collectConfigPayload() {
 }
 
 async function saveConfig() {
-  const payload = collectConfigPayload();
   const res = await fetch("/api/config", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(collectConfigPayload()),
   });
   const data = await res.json();
   if (!res.ok) {
-    showToast(data.detail?.message || "Save failed");
+    showToast(data.detail?.message || "ERROR");
     return false;
   }
   state.configDirty = false;
   state.data.config = data.config;
   populateConfigInputs(data.config);
-  showToast("CONFIG SAVED");
+  showToast("SAVED");
   return true;
 }
 
-function updateTopBadges(data) {
-  const ev = data.latest_eval;
-  $("badge-ext").textContent = data.extension_connected ? "EXT: LINKED" : "EXT: OFFLINE";
-  $("badge-ext").className = `badge ${data.extension_connected ? "badge-ok" : "badge-dim"}`;
+function updateTopAnchor(data) {
+  const dot = $("status-dot");
+  const txt = $("status-text");
+  const cfgBtn = $("btn-open-config");
 
-  if (ev) {
-    $("badge-screen").textContent = ev.is_studying ? "SCREEN: STUDY" : "SCREEN: OFF";
-    $("badge-screen").className = `badge ${ev.is_studying ? "badge-ok" : "badge-dim"}`;
-    const wcText = !ev.webcam_available
-      ? "WEBCAM: IDLE"
-      : ev.face_detected
-      ? "WEBCAM: AT DESK"
-      : ev.desk_motion > 4
-      ? "WEBCAM: MOTION"
-      : "WEBCAM: EMPTY";
-    $("badge-webcam").textContent = wcText;
-    $("badge-webcam").className = `badge ${ev.face_detected || ev.desk_motion > 4 ? "badge-ok" : "badge-dim"}`;
+  cfgBtn.classList.toggle("hidden", data.locked);
+  if (data.locked) {
+    closeDrawer();
+    dot.className = "status-dot on";
+    txt.textContent = "LOCKED";
+    return;
   }
-
-  const cloudOn = data.config?.cloud_switch?.enabled && data.config?.cloud_switch?.worker_url;
-  $("badge-cloud").textContent = cloudOn ? "CLOUD: ARMED" : "CLOUD: LOCAL";
-  $("badge-cloud").className = `badge ${cloudOn ? "badge-ok" : "badge-dim"}`;
-
-  $("badge-lock").textContent = data.locked ? "LOCKED" : "UNLOCKED";
-  $("badge-lock").className = `badge ${data.locked ? "badge-locked" : ""}`;
+  const ev = data.latest_eval;
+  const active = Boolean(data.extension_connected || (ev && (ev.face_detected || ev.desk_motion > 4)));
+  dot.className = `status-dot${active ? " on" : ""}`;
+  txt.textContent = data.extension_connected
+    ? "EXT"
+    : ev && (ev.face_detected || ev.desk_motion > 4)
+    ? "CAM"
+    : "LIVE";
 }
 
-function renderLivePreview(ev) {
+function renderSensorLine(ev) {
   if (!ev) return;
-  const pill = $("live-verdict-pill");
-  pill.textContent = ev.is_studying ? `STUDYING (${ev.credit_mode})` : "NOT STUDYING";
-  pill.className = `mono ${ev.is_studying ? "" : "dim"}`;
   const target = ev.tab_domain || ev.app_name || "idle";
-  const wc = ev.webcam_available ? `face=${ev.face_detected} motion=${ev.desk_motion}` : "off/unavailable";
+  const wc = ev.webcam_available ? `face=${ev.face_detected} motion=${ev.desk_motion}` : "off";
   $("live-sensor-details").textContent =
-    `TARGET: ${target} | TITLE: ${(ev.tab_title || ev.window_title || "-").slice(0, 64)}\n` +
-    `ML p=${Number(ev.ml_probability).toFixed(2)} | IDLE=${Math.round(ev.idle_seconds)}s | WEBCAM: ${wc} | VISION: ${ev.vision_verdict}\n` +
-    `REASON: ${ev.reason}`;
+    `${ev.is_studying ? "STUDY" : "OFF"} (${ev.credit_mode}) · p=${Number(ev.ml_probability).toFixed(2)}\n` +
+    `TARGET: ${target} · IDLE: ${Math.round(ev.idle_seconds)}s · CAM: ${wc}`;
 }
 
 function renderLockedView(data) {
   const c = data.active_contract;
   const ev = data.latest_eval;
-  $("locked-subject").textContent = `CONTRACT ${c.id} · ${c.subject.toUpperCase()} · ${c.tracking_mode.toUpperCase()}${c.dry_run_only ? " · DRY RUN" : ""}`;
-
   const verdict = $("locked-verdict");
   if (ev && ev.is_studying) {
-    verdict.textContent = ev.credit_mode === "WEBCAM_DESK" ? "DESK STUDY." : "STUDYING.";
+    verdict.textContent = ev.credit_mode === "WEBCAM_DESK" ? "DESK." : "STUDYING.";
     verdict.classList.remove("stopped");
   } else {
-    verdict.textContent = "CLOCK STOPPED.";
+    verdict.textContent = "STOPPED.";
     verdict.classList.add("stopped");
   }
-  $("locked-reason").textContent = ev ? ev.reason : "Monitoring...";
-  $("locked-progress").textContent = `${fmtHMS(c.verified_study_seconds)} / ${fmtHMS(c.target_seconds)}`;
+  $("locked-verified").textContent = fmtHMS(c.verified_study_seconds);
+  $("locked-target").textContent = `/ ${fmtHMS(c.target_seconds)}`;
   const pct = Math.min(100, (c.verified_study_seconds / Math.max(1, c.target_seconds)) * 100);
   $("locked-progress-fill").style.width = `${pct.toFixed(1)}%`;
-  $("locked-countdown").textContent = fmtHMS(c.remaining_seconds);
-  const screenOnly = Math.max(0, c.verified_study_seconds - c.desk_study_seconds);
-  $("locked-credit-meta").textContent =
-    `SCREEN: ${fmtHMS(screenOnly)} · DESK: ${fmtHMS(c.desk_study_seconds)} · DISTRACTED: ${fmtHMS(c.distracted_seconds)} · HMAC: ${c.hmac_valid ? "OK" : "TAMPERED"}`;
+  const armedCount = (c.recipients_snapshot || []).length;
+  $("locked-subline").textContent = `${fmtHMS(c.remaining_seconds)} LEFT · ${armedCount} ARMED${c.dry_run_only ? " · DRY" : ""}`;
 
-  const rec = $("locked-recipients");
-  rec.innerHTML =
-    (c.recipients_snapshot || [])
-      .map((r) => `<div>[${r.kind.toUpperCase()}] ${escAttr(r.name)} → ${escAttr(r.target)}</div>`)
-      .join("") || `<div class="dim">DRY-RUN CONTRACT (no external recipient)</div>`;
-
-  const distEntries = Object.entries(c.distraction_ledger || {}).sort((a, b) => b[1] - a[1]);
-  $("locked-distractions").innerHTML =
-    distEntries
-      .slice(0, 8)
-      .map(([k, v]) => `<div>${escAttr(k)} — ${fmtHMS(v)}</div>`)
-      .join("") || `<div class="dim">None logged yet.</div>`;
-
+  $("locked-top-distraction").textContent = `TOP DISTRACTION: ${c.top_distraction || "none"}`;
   $("locked-audit").innerHTML = (data.audit_log || [])
-    .slice(0, 25)
+    .slice(0, 20)
     .map((a) => {
       const cls = a.is_studying ? "studying" : "idle";
       const t = (a.timestamp || "").slice(11, 19);
       const label = a.is_studying ? a.credit_mode : "STOP";
       const src = a.tab_url ? (a.tab_title || a.tab_url) : `${a.app_name || ""} ${a.window_title || ""}`;
-      return `<div class="audit-row ${cls}"><span>${t}</span><span>${label}</span><span>${escAttr(src.slice(0, 58))} (p=${Number(a.ml_probability).toFixed(2)})</span></div>`;
+      return `<div class="audit-row ${cls}"><span>${t}</span><span>${label}</span><span>${escAttr(src.slice(0, 48))}</span></div>`;
     })
     .join("");
 }
 
 function renderTerminalView(c) {
-  $("term-eyebrow").textContent = `CONTRACT ${c.id} · ${c.subject.toUpperCase()}`;
-  $("term-title").textContent = c.status === "PASSED" ? "CONTRACT CLEARED." : "CONTRACT FAILED.";
-  const logged = (c.verified_study_seconds / 3600).toFixed(2);
-  const target = (c.target_seconds / 3600).toFixed(2);
-  $("term-summary").textContent =
-    c.status === "PASSED"
-      ? `Verified ${logged}h / ${target}h before deadline. Penalty disarmed.`
-      : `Verified only ${logged}h / ${target}h before deadline. Automated WhatsApp penalty executed.`;
+  $("term-title").textContent = c.status === "PASSED" ? "CLEARED." : "FAILED.";
+  $("term-summary").textContent = `${fmtHMS(c.verified_study_seconds)} / ${fmtHMS(c.target_seconds)}`;
   $("term-receipts").textContent =
     (c.dispatch_results || []).length === 0
       ? c.status === "PASSED"
-        ? "No messages dispatched."
-        : "No dispatch receipts recorded."
+        ? "No message sent."
+        : "No receipts."
       : c.dispatch_results
-          .map(
-            (r) =>
-              `[${r.success ? "OK" : "FAIL"}] ${r.channel} → ${r.recipient_name} (${r.target})\n  ${r.detail}`
-          )
-          .join("\n\n");
+          .map((r) => `[${r.success ? "OK" : "FAIL"}] ${r.recipient_name} → ${r.detail}`)
+          .join("\n");
 }
 
 async function fetchState() {
@@ -334,14 +297,12 @@ async function fetchState() {
     const firstLoad = state.data === null;
     state.data = data;
 
-    if (firstLoad || (!state.configDirty && !data.locked)) {
-      if (firstLoad) populateConfigInputs(data.config);
-    }
-
+    if (firstLoad) populateConfigInputs(data.config);
     $("ml-sample-count").textContent = data.ml_training_samples;
     $("ml-feedback-count").textContent = data.feedback_count;
-    updateTopBadges(data);
-    renderLivePreview(data.latest_eval);
+
+    updateTopAnchor(data);
+    renderSensorLine(data.latest_eval);
 
     const completed = data.latest_completed;
     const showTerminal = !data.locked && completed && completed.id !== state.dismissedContractId;
@@ -355,8 +316,9 @@ async function fetchState() {
     } else if (showTerminal) {
       renderTerminalView(completed);
     }
-  } catch (err) {
-    $("badge-ext").textContent = "SERVER ERROR";
+  } catch {
+    $("status-text").textContent = "OFFLINE";
+    $("status-dot").className = "status-dot";
   }
 }
 
@@ -365,17 +327,13 @@ async function loadHistory() {
   const data = await res.json();
   const box = $("history-list");
   if (!data.contracts || data.contracts.length === 0) {
-    box.innerHTML = `<div class="dim">No contracts logged yet.</div>`;
+    box.innerHTML = `<div class="dim">Empty</div>`;
     return;
   }
   box.innerHTML = data.contracts
     .map(
-      (c) => `
-      <div class="history-item">
-        <div><strong>${c.status}</strong> · ${escAttr(c.subject)} · ${c.id}</div>
-        <div class="dim">VERIFIED ${fmtHMS(c.verified_study_seconds)} / ${fmtHMS(c.target_seconds)} · MODE: ${c.tracking_mode}</div>
-        <div class="tiny dim">${(c.started_at_utc || "").slice(0, 19).replace("T", " ")} → ${(c.deadline_at_utc || "").slice(0, 19).replace("T", " ")} UTC</div>
-      </div>`
+      (c) =>
+        `<div class="history-item"><div>${c.status} · ${escAttr(c.subject)}</div><div class="dim">${fmtHMS(c.verified_study_seconds)} / ${fmtHMS(c.target_seconds)}</div></div>`
     )
     .join("");
 }
@@ -385,25 +343,25 @@ async function triggerLock() {
   const saved = await saveConfig();
   if (!saved) return;
 
-  const payload = {
-    subject: $("input-subject").value.trim() || "Study",
-    target_hours: parseFloat($("input-target-hours").value || "4"),
-    window_hours: parseFloat($("input-window-hours").value || "6"),
-    tracking_mode: state.trackingMode,
-    dry_run_only: $("input-dry-run-only").checked,
-  };
   const res = await fetch("/api/contract/lock", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({
+      subject: $("input-subject").value.trim() || "Study",
+      target_hours: parseFloat($("input-target-hours").value || "4"),
+      window_hours: parseFloat($("input-window-hours").value || "6"),
+      tracking_mode: state.trackingMode,
+      dry_run_only: $("input-dry-run-only").checked,
+    }),
   });
   const data = await res.json();
   if (!res.ok) {
-    $("setup-error").textContent = data.detail?.message || "Failed to lock contract.";
+    $("setup-error").textContent = data.detail?.message || "Lock failed.";
     $("setup-error").classList.remove("hidden");
     return;
   }
-  showToast("CONTRACT ARMED. NO BYPASS.");
+  closeDrawer();
+  showToast("LOCKED");
   fetchState();
 }
 
@@ -418,7 +376,7 @@ function wireHoldToLock() {
       state.holdTimer = null;
     }
     fill.style.width = "0%";
-    label.textContent = "HOLD 3.5S TO LOCK CONTRACT";
+    label.textContent = "HOLD TO LOCK";
   };
 
   const startHold = (e) => {
@@ -430,7 +388,7 @@ function wireHoldToLock() {
       const pct = Math.min(100, (elapsed / HOLD_MS) * 100);
       fill.style.width = `${pct}%`;
       const rem = Math.max(0, (HOLD_MS - elapsed) / 1000);
-      label.textContent = pct >= 100 ? "ARMING CONTRACT..." : `HOLDING — ${rem.toFixed(1)}S TO LOCK`;
+      label.textContent = pct >= 100 ? "LOCKING..." : `${rem.toFixed(1)}S`;
       if (elapsed >= HOLD_MS) {
         cancelHold();
         triggerLock();
@@ -448,6 +406,20 @@ function wireHoldToLock() {
 }
 
 function initEvents() {
+  $("btn-open-config").addEventListener("click", openDrawer);
+  $("btn-close-config").addEventListener("click", closeDrawer);
+  $("drawer-backdrop").addEventListener("click", closeDrawer);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeDrawer();
+  });
+
+  $("btn-toggle-log").addEventListener("click", () => {
+    $("locked-log-drawer").classList.toggle("hidden");
+  });
+  $("btn-toggle-receipts").addEventListener("click", () => {
+    $("term-receipts").classList.toggle("hidden");
+  });
+
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
@@ -520,7 +492,7 @@ function initEvents() {
 
   $("btn-test-dry").addEventListener("click", () => runDispatchTest(true));
   $("btn-test-real").addEventListener("click", () => {
-    if (confirm("Send a REAL test penalty message to all enabled WhatsApp recipients right now?")) {
+    if (confirm("Send a REAL test message to enabled WhatsApp recipients?")) {
       runDispatchTest(false);
     }
   });
@@ -536,21 +508,21 @@ function initEvents() {
     const data = await res.json();
     const out = $("ml-predict-out");
     out.classList.remove("hidden");
-    out.textContent = `VERDICT: ${data.is_studying ? "STUDYING" : "DISTRACTION"} (p=${data.ml_probability})\nREASON: ${data.reason}`;
+    out.textContent = `${data.is_studying ? "STUDY" : "DISTRACTION"} · p=${data.ml_probability}\n${data.reason}`;
   });
 
   const sendFeedback = async (isStudying) => {
     const txt = $("ml-test-input").value.trim();
-    if (!txt) return showToast("Enter text to label first");
+    if (!txt) return showToast("ENTER TEXT");
     const res = await fetch("/api/ml/feedback", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text: txt, is_studying: isStudying }),
     });
     const data = await res.json();
-    if (!res.ok) return showToast(data.detail?.message || "Blocked");
+    if (!res.ok) return showToast(data.detail?.message || "LOCKED");
     $("ml-sample-count").textContent = data.training_samples;
-    showToast(`RETRAINED (${data.training_samples} samples)`);
+    showToast(`RETRAINED (${data.training_samples})`);
     fetchState();
   };
 
